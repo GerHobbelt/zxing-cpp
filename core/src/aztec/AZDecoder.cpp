@@ -8,17 +8,18 @@
 #include "AZDecoder.h"
 
 #include "AZDetectorResult.h"
+#include "Barcode.h"
 #include "BitArray.h"
 #include "BitMatrix.h"
 #include "DecoderResult.h"
-#include "GenericGF.h"
-#include "ReedSolomonDecoder.h"
+#include "ReedSolomon.h"
 #include "ZXTestSupport.h"
 #include "ZXAlgorithms.h"
 
 #include <cstring>
 #include <numeric>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -118,23 +119,18 @@ static BitArray ExtractBits(const DetectorResult& ddata)
 /**
 * @brief Performs RS error correction on an array of bits.
 */
-static std::pair<BitArray, int> CorrectBits(const DetectorResult& ddata, const BitArray& rawbits)
+static std::tuple<BitArray, int, double> CorrectBits(const DetectorResult& ddata, const BitArray& rawbits)
 {
-	const GenericGF* gf = nullptr;
-	int codewordSize;
+	int codewordSize = 0;
 
 	if (ddata.nbLayers() <= 2) {
 		codewordSize = 6;
-		gf = &GenericGF::AztecData6();
 	} else if (ddata.nbLayers() <= 8) {
 		codewordSize = 8;
-		gf = &GenericGF::AztecData8();
 	} else if (ddata.nbLayers() <= 22) {
 		codewordSize = 10;
-		gf = &GenericGF::AztecData10();
 	} else {
 		codewordSize = 12;
-		gf = &GenericGF::AztecData12();
 	}
 
 	int numCodewords = Size(rawbits) / codewordSize;
@@ -145,8 +141,9 @@ static std::pair<BitArray, int> CorrectBits(const DetectorResult& ddata, const B
 		throw FormatError("Invalid number of code words");
 
 	auto dataWords = ToInts<int>(rawbits, codewordSize, numCodewords, Size(rawbits) % codewordSize);
+	auto uec = ReedSolomonDecode(GF2nAztec(codewordSize), dataWords, numECCodewords);
 
-	if (!ReedSolomonDecode(*gf, dataWords, numECCodewords))
+	if (!uec)
 		throw ChecksumError();
 
 	// drop the ECCodewords from the dataWords array
@@ -166,7 +163,7 @@ static std::pair<BitArray, int> CorrectBits(const DetectorResult& ddata, const B
 			correctedBits.appendBits(dataWord, codewordSize);
 	}
 
-	return {std::move(correctedBits), numECCodewords * 100 / numCodewords};
+	return {std::move(correctedBits), numECCodewords * 100 / numCodewords, *uec};
 }
 
 /**
@@ -369,8 +366,8 @@ DecoderResult Decode(const DetectorResult& detectorResult)
 			// This is a rune - just return the rune value
 			return DecodeRune(detectorResult);
 		}
-		auto [bits, ecLevel] = CorrectBits(detectorResult, ExtractBits(detectorResult));
-		return Decode(bits).setEcLevel(std::to_string(ecLevel) + "%");
+		auto [bits, ecLevel, uec] = CorrectBits(detectorResult, ExtractBits(detectorResult));
+		return Decode(bits).setEcLevel(std::to_string(ecLevel) + "%").addExtra(BarcodeExtra::UEC, uec, -1.0);
 	} catch (Error e) {
 		return e;
 	}

@@ -12,12 +12,11 @@
 #include "BitMatrix.h"
 #include "BitMatrixCursor.h"
 #include "ConcentricFinder.h"
-#include "GenericGF.h"
 #include "GridSampler.h"
 #include "LocalGrid.h"
 #include "LogMatrix.h"
 #include "Pattern.h"
-#include "ReedSolomonDecoder.h"
+#include "ReedSolomon.h"
 #include "ZXAlgorithms.h"
 
 #include <algorithm>
@@ -314,14 +313,14 @@ static int ModeMessage(const BitMatrix& image, const PerspectiveTransform& mod2P
 		bits >>= 4;
 	}
 
-	bool decodeResult = ReedSolomonDecode(GenericGF::AztecParam(), words, numECCodewords);
+	auto decodeResult = ReedSolomonDecode(GF2nAztec(4), words, numECCodewords);
 
 	if ((!decodeResult) && compact) {
 		// Is this a Rune?
 		for (auto& word : words)
 			word ^= 0b1010;
 		
-		decodeResult = ReedSolomonDecode(GenericGF::AztecParam(), words, numECCodewords);
+		decodeResult = ReedSolomonDecode(GF2nAztec(4), words, numECCodewords);
 
 		if (decodeResult)
 			isRune = true;
@@ -359,12 +358,12 @@ static void ExtractParameters(int modeMessage, bool compact, int& nbLayers, int&
 	}
 }
 
-DetectorResult Detect(const BitMatrix& image, bool isPure, bool tryHarder)
+DetectorResult Detect(const BitMatrix& image, bool isPure, bool tryHarder, bool standard, bool runes)
 {
-	return FirstOrDefault(Detect(image, isPure, tryHarder, 1));
+	return FirstOrDefault(Detect(image, isPure, tryHarder, 1, standard, runes));
 }
 
-DetectorResults Detect(const BitMatrix& image, bool isPure, bool tryHarder, int maxSymbols)
+DetectorResults Detect(const BitMatrix& image, bool isPure, bool tryHarder, int maxSymbols, bool standard, bool runes)
 {
 #ifdef PRINT_DEBUG
 	LogMatrixWriter lmw(log, image, 5, "az-log.pnm");
@@ -431,6 +430,9 @@ DetectorResults Detect(const BitMatrix& image, bool isPure, bool tryHarder, int 
 		if (!parseModeMessage(srcQuad, *fpQuad))
 			continue;
 #endif
+
+		if ((!standard && !isRune) || (!runes && isRune))
+			continue;
 
 		*fpQuad = RotatedCorners(*fpQuad, rotate, mirror);
 

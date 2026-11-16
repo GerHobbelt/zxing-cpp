@@ -109,23 +109,9 @@ public:
 };
 
 template<typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
-T& AppendBit(T& val, bool bit)
+constexpr T& AppendBit(T& val, bool bit)
 {
 	return (val <<= 1) |= static_cast<T>(bit);
-}
-
-template <typename ARRAY, typename = std::enable_if_t<std::is_integral_v<typename ARRAY::value_type>>>
-int ToInt(const ARRAY& a)
-{
-	assert(Reduce(a) <= 32);
-
-	int pattern = 0;
-	for (int i = 0; i < Size(a); i++) {
-		if (a[i] < 0) // negative shift is undefined behavior
-			return -1;
-		pattern = (pattern << a[i]) | ~(0xffffffff << a[i]) * (~i & 1);
-	}
-	return pattern;
 }
 
 template <typename T = int, typename = std::enable_if_t<std::is_integral_v<T>>>

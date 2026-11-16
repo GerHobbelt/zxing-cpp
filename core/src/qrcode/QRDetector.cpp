@@ -346,13 +346,13 @@ static const Version* ReadVersion(const BitMatrix& image, int dimension, const P
 	return Version::DecodeVersionInformation(bits[0], bits[1]);
 }
 
-DetectorResult SampleQR(const BitMatrix& image, const FinderPatternSet& fp)
+DetectorResults SampleQR(const BitMatrix& image, const FinderPatternSet& fp)
 {
 	auto top  = EstimateDimension(image, fp.tl, fp.tr);
 	auto left = EstimateDimension(image, fp.tl, fp.bl);
 
 	if (!top.dim && !left.dim)
-		return {};
+		co_return;
 
 	auto best = top.err == left.err ? (top.dim > left.dim ? top : left) : (top.err < left.err ? top : left);
 	int dimension = best.dim;
@@ -387,7 +387,7 @@ DetectorResult SampleQR(const BitMatrix& image, const FinderPatternSet& fp)
 			br = brInter;
 	}
 
-	// otherwise the simple estimation used by upstream is used as a best guess fallback
+	// otherwise or if finder patterns are not square, the simple estimation used by upstream is used as a best guess fallback
 	if (!image.isIn(br) || !FitSquareToPoints(image, fp.bl, fp.bl.size, 2, false)) {
 		br = fp.tr - fp.tl + fp.bl;
 		brOffset = PointF(0, 0);
@@ -401,7 +401,7 @@ DetectorResult SampleQR(const BitMatrix& image, const FinderPatternSet& fp)
 
 		// if the version bits are garbage -> discard the detection
 		if (!version || std::min(std::abs(version->dimension() - top.dim), std::abs(version->dimension() - left.dim)) > 8)
-			return {};
+			co_return;
 		if (version->dimension() != dimension) {
 			printf("update dimension: %d -> %d\n", dimension, version->dimension());
 			dimension = version->dimension();
@@ -478,38 +478,18 @@ DetectorResult SampleQR(const BitMatrix& image, const FinderPatternSet& fp)
 		if (auto c = apP.get(N, N))
 			mod2Pix = Mod2Pix(dimension, PointF(3, 3), {fp.tl, fp.tr, *c, fp.bl});
 
-		// go over the whole set of alignment patters again and fill any remaining gaps by a projection based on an updated mod2Pix
-		// projection. This works if the symbol is flat, which is a reasonable fall-back assumption.
-		for (int y = 0; y <= N; ++y)
-			for (int x = 0; x <= N; ++x) {
-				if (apP(x, y))
-					continue;
-
-				printf("locate failed at %dx%d\n", x, y);
-				apP.set(x, y, projectM2P(x, y));
-			}
-
-#ifdef PRINT_DEBUG
-		for (int y = 0; y <= N; ++y)
-			for (int x = 0; x <= N; ++x)
-				log(*apP(x, y), 2);
-#endif
-
-		// assemble a list of region-of-interests based on the found alignment pattern pixel positions
-		ROIs rois;
-		for (int y = 0; y < N; ++y)
-			for (int x = 0; x < N; ++x) {
-				int x0 = apM[x], x1 = apM[x + 1], y0 = apM[y], y1 = apM[y + 1];
-				rois.push_back({x0 - (x == 0) * 6, x1 + (x == N - 1) * 7, y0 - (y == 0) * 6, y1 + (y == N - 1) * 7,
-								PerspectiveTransform{Rectangle(x0, x1, y0, y1, 0.5),
-													 {*apP(x, y), *apP(x + 1, y), *apP(x + 1, y + 1), *apP(x, y + 1)}}});
-			}
-
-		return SampleGrid(image, dimension, dimension, rois);
+		co_yield SampleGrid(image, dimension, dimension, mod2Pix, std::move(apP), apM, apM);
 #endif
 	}
+	else
+		co_yield SampleGrid(image, dimension, dimension, mod2Pix);
 
-	return SampleGrid(image, dimension, dimension, mod2Pix);
+	// if we have a version 1 symbol (no alignment patterns) and tried and failed with the intersection of the lines around the finder
+	// patterns, use the simple estimation as a fallback. See #1086
+	if (dimension == 21 && brOffset != PointF(0, 0)) {
+		mod2Pix = Mod2Pix(dimension, PointF(0, 0), {fp.tl, fp.tr, fp.tr - fp.tl + fp.bl, fp.bl});
+		co_yield SampleGrid(image, dimension, dimension, mod2Pix);
+	}
 }
 
 /**

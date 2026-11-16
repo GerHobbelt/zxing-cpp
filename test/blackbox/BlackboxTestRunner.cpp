@@ -404,11 +404,11 @@ int runBlackBoxTests(const fs::path& testPathPrefix, const std::set<std::string>
 			{  0, 13, 270 },
 		});
 
-		runTests("datamatrix-3", DataMatrix, 22, {
-			{ 21, 22, 0   },
-			{  0, 22, 90  },
-			{  0, 22, 180 },
-			{  0, 22, 270 },
+		runTests("datamatrix-3", DataMatrix, 28, {
+			{ 26, 27, 0   },
+			{  0, 27, 90  },
+			{  0, 27, 180 },
+			{  0, 27, 270 },
 		});
 
 		runTests("datamatrix-4", DataMatrix, 21, {
@@ -508,6 +508,11 @@ int runBlackBoxTests(const fs::path& testPathPrefix, const std::set<std::string>
 		runTests("itf-2", ITF, 6, {
 			{ 6, 6, 0   },
 			{ 6, 6, 180 },
+		});
+
+		runTests("telepen-1", Telepen, 4, {
+			{ 4, 4, 0   },
+			{ 4, 4, 180 },
 		});
 
 		runTests("upca-1", UPCA, 12, {

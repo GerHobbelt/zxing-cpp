@@ -14,7 +14,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
+#include <type_traits>
 #include <vector>
 
 namespace ZXing {
@@ -184,7 +186,7 @@ double IsPattern(const PatternView& view, const FixedPattern<LEN, SUM, false>& p
 		if (minQuietZone && spaceInPixel < minQuietZone * modSize.space)
 			return 0;
 
-		const BarAndSpace<double> thr = {modSize[0] * .75 + .5, modSize[1] * .5 + .5};
+		const BarAndSpace<double> thr = {modSize[0] * .75 + .5, modSize[1] * .6 + .5};
 
 		for (int x = 0; x < LEN; ++x)
 			if (std::abs(view[x] - pattern[x] * modSize[x]) > thr[x])
@@ -244,7 +246,7 @@ double IsPattern(const PatternView& view, const FixedPattern<N, SUM, true>& patt
 	return moduleSize;
 }
 
-template <int N, int SUM, bool IS_SPARSE>
+template <bool E2E = false, int N, int SUM, bool IS_SPARSE>
 bool IsRightGuard(const PatternView& view, const FixedPattern<N, SUM, IS_SPARSE>& pattern, double minQuietZone,
 				  double moduleSizeRef = 0)
 {
@@ -252,7 +254,7 @@ bool IsRightGuard(const PatternView& view, const FixedPattern<N, SUM, IS_SPARSE>
 	if (!view.isValid())
 		return false;
 	int spaceInPixel = view.isAtLastBar() ? std::numeric_limits<int>::max() : *view.end();
-	return IsPattern(view, pattern, spaceInPixel, minQuietZone, moduleSizeRef) != 0;
+	return IsPattern<E2E>(view, pattern, spaceInPixel, minQuietZone, moduleSizeRef) != 0;
 }
 
 template<int LEN, typename Pred>
@@ -271,13 +273,13 @@ PatternView FindLeftGuard(const PatternView& view, int minSize, Pred isGuard)
 	return {};
 }
 
-template <int LEN, int SUM, bool IS_SPARSE>
+template <bool E2E = false, int LEN, int SUM, bool IS_SPARSE>
 PatternView FindLeftGuard(const PatternView& view, int minSize, const FixedPattern<LEN, SUM, IS_SPARSE>& pattern,
 						  double minQuietZone)
 {
 	return FindLeftGuard<LEN>(view, std::max(minSize, LEN),
 							  [&pattern, minQuietZone](const PatternView& window, int spaceInPixel) {
-								  return IsPattern(window, pattern, spaceInPixel, minQuietZone);
+								  return IsPattern<E2E>(window, pattern, spaceInPixel, minQuietZone);
 							  });
 }
 
@@ -315,8 +317,8 @@ std::array<int, LEN> NormalizedPattern(const PatternView& view)
 		return {};
 
 	if (err) {
-		auto mi = err > 0 ? std::max_element(std::begin(rs), std::end(rs)) - std::begin(rs)
-						  : std::min_element(std::begin(rs), std::end(rs)) - std::begin(rs);
+		auto mi = err > 0 ? std::ranges::max_element(rs) - rs.begin()
+						  : std::ranges::min_element(rs) - rs.begin();
 		is[mi] += err;
 		rs[mi] -= err;
 	}
@@ -357,7 +359,7 @@ void GetPatternRow(Range<I> b_row, PatternRow& p_row)
 	if (*lastPos)
 		p_row.push_back(0); // first value is number of white pixels, here 0
 
-	for (auto p = b_row.begin() + 1; p < b_row.end(); ++p)
+	for (auto p = b_row.begin() + 1; p != b_row.end(); ++p)
 		if (bool(*p) != bool(*lastPos))
 			p_row.push_back(p - std::exchange(lastPos, p));
 
@@ -376,13 +378,17 @@ void GetPatternRow(Range<I> b_row, PatternRow& p_row)
 	if (*bitPos)
 		intPos++; // first value is number of white pixels, here 0
 
-	// The following code as been observed to cause a speedup of up to 30% on large images on an AVX cpu
+	// The following code has been observed to cause a speedup of up to 30% on large images on an AVX cpu
 	// and on an a Google Pixel 3 Android phone. Your mileage may vary.
-	if constexpr (std::is_pointer_v<I> && sizeof(I) == 8 && sizeof(std::remove_pointer_t<I>) == 1) {
+	if constexpr (std::contiguous_iterator<I> && sizeof(std::remove_cv_t<std::iter_value_t<I>>) == 1) {
 		using simd_t = uint64_t;
-		while (bitPos < bitPosEnd - sizeof(simd_t)) {
-			auto asSimd0 = LoadU<simd_t>(bitPos);
-			auto asSimd1 = LoadU<simd_t>(bitPos + 1);
+		const auto* const bitPtrBegin = std::to_address(bitPos);
+		const auto* const bitPtrEnd = std::to_address(bitPosEnd);
+		auto* bitPtr = bitPtrBegin;
+
+		while (bitPtr < bitPtrEnd - sizeof(simd_t)) {
+			auto asSimd0 = LoadU<simd_t>(bitPtr);
+			auto asSimd1 = LoadU<simd_t>(bitPtr + 1);
 			auto z = asSimd0 ^ asSimd1;
 			if (z) {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
@@ -391,12 +397,14 @@ void GetPatternRow(Range<I> b_row, PatternRow& p_row)
 				int step = std::countl_zero(z) / 8 + 1;
 #endif
 				(*intPos++) += step;
-				bitPos += step;
+				bitPtr += step;
 			} else {
 				(*intPos) += sizeof(simd_t);
-				bitPos += sizeof(simd_t);
+				bitPtr += sizeof(simd_t);
 			}
 		}
+
+		bitPos += bitPtr - bitPtrBegin;
 	}
 
 	while (++bitPos != bitPosEnd) {

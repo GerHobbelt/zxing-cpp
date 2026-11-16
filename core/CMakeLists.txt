@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
-project (ZXing VERSION "3.1.0")
-set (ZXING_VERSION_SUFFIX "-rc1")
+project (ZXing VERSION "3.1.1")
+set (ZXING_VERSION_SUFFIX "") # e.g. "-rc1"
 set (ZXING_SONAME 4) # see https://github.com/zxing-cpp/zxing-cpp/issues/333
 
 option (ZXING_USE_BUNDLED_ZINT "Use the bundled libzint for barcode creation/writing" ON)
@@ -162,7 +162,7 @@ if (ZXING_READERS)
         src/GlobalHistogramBinarizer.cpp
         src/GridSampler.h
         src/GridSampler.cpp
-        src/LogMatrix.h
+        src/Log.h
         src/LocalGrid.h
         src/LocalGrid.cpp
         src/HybridBinarizer.h
@@ -390,6 +390,8 @@ if ((ZXING_READERS OR ZXING_WRITERS_OLD) AND ZXING_ENABLE_PDF417)
 endif()
 if (ZXING_READERS AND ZXING_ENABLE_PDF417)
     set (PDF417_FILES ${PDF417_FILES}
+        src/pdf417/PDF417.h
+        src/pdf417/PDF417.cpp
         src/pdf417/PDFBarcodeMetadata.h
         src/pdf417/PDFBarcodeValue.h
         src/pdf417/PDFBarcodeValue.cpp

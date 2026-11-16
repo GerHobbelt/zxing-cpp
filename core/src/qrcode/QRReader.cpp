@@ -12,7 +12,7 @@
 #include "ConcentricFinder.h"
 #include "DecoderResult.h"
 #include "DetectorResult.h"
-#include "LogMatrix.h"
+#include "Log.h"
 #include "QRDecoder.h"
 #include "QRDetector.h"
 #include "ReaderOptions.h"
@@ -49,7 +49,7 @@ void logFPSet(const FinderPatternSet& fps [[maybe_unused]])
 		int steps = maxAbsComponent(b - a);
 		PointF dir = bresenhamDirection(PointF(b - a));
 		for (int i = 0; i < steps; ++i)
-			log(a + i * dir, 2);
+			log(a + i * dir, LOG_G);
 	};
 
 	drawLine(fps.bl, fps.tl);
@@ -72,10 +72,6 @@ BarcodesData Reader::read(const BinaryBitmap& image, int maxSymbols) const
 		return ToVector(readPure(binImg, _opts));
 
 	auto allFPs = FindFinderPatterns(*binImg, _opts.tryHarder());
-
-#ifdef PRINT_DEBUG
-	printf("allFPs: %d\n", Size(allFPs));
-#endif
 
 	std::vector<ConcentricPattern> usedFPs;
 	BarcodesData res;

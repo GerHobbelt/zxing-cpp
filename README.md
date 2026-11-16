@@ -54,6 +54,8 @@ It was originally ported from the Java [ZXing library](https://github.com/zxing/
 
 ## Sponsors
 
+If you are interested in commercial support using `zxing-cpp`, please have a look [here](Commercial%20Support.md).
+
 You can sponsor this library at [GitHub Sponsors](https://github.com/sponsors/axxel).
 
 | | Named Sponsors: |
@@ -124,7 +126,7 @@ As an example for how to parameterize the process with `CreatorOptions` and `Wri
 
 ### Online API documentation
 
-The latest API documentation can be found here: https://zxing-cpp.github.io/zxing-cpp/docs/latest
+The latest API documentation can be found here: https://zxing-cpp.github.io/zxing-cpp/docs
 
 ## Web Demos
 - [Read barcodes](https://zxing-cpp.github.io/zxing-cpp/demo/demo_reader.html)
@@ -136,7 +138,7 @@ The latest API documentation can be found here: https://zxing-cpp.github.io/zxin
 ## Build Instructions
 These are the generic instructions to build the library on Windows/macOS/Linux. For details on how to build the individual wrappers, follow the links above.
 
-1. Make sure [CMake](https://cmake.org) version 3.16 or newer is installed. The python module requires 3.18 or higher.
+1. Make sure [CMake](https://cmake.org) version 3.21 or newer is installed.
 2. Make sure a sufficiently C++20 compliant compiler is installed (minimum VS 2019 16.10? / gcc 11 / clang 12?).
 3. See the cmake `ZXING_...` options to enable the testing code, python wrapper, etc.
 

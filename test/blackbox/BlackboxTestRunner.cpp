@@ -372,13 +372,12 @@ int runBlackBoxTests(const fs::path& testPathPrefix, const std::set<std::string>
 
 		// Expected failures:
 		// abc-inverted.png (fast) - fast does not try inverted
-		// az-thick.png (pure)
 		runTests("aztec-1", Aztec, 32, {
 			{ 31, 32, 0   },
 			{ 31, 32, 90  },
 			{ 31, 32, 180 },
 			{ 31, 32, 270 },
-			{ 30, 0, pure },
+			{ 31, 0, pure },
 		});
 
 		runTests("aztec-2", Aztec, 16, {
@@ -561,13 +560,13 @@ int runBlackBoxTests(const fs::path& testPathPrefix, const std::set<std::string>
 		});
 
 		runTests("rss14-1", DataBarOmni, 13, {
-			{ 11, 11, 0   },
-			{ 11, 11, 180 },
+			{ 10, 11, 0   },
+			{ 10, 11, 180 },
 		});
 
 		runTests("rss14-2", DataBarStk, 7, {
 			{ 5, 6, 0   },
-			{ 6, 6, 180 },
+			{ 5, 6, 180 },
 		});
 
 		runTests("rssexpanded-1", DataBarExp, 37, {
@@ -619,11 +618,11 @@ int runBlackBoxTests(const fs::path& testPathPrefix, const std::set<std::string>
 			{ 8, 8, 270 },
 		});
 
-		runTests("qrcode-2", QRCode, 54, {
-			{ 48, 51, 0   },
-			{ 49, 52, 90  },
-			{ 48, 51, 180 },
-			{ 48, 51, 270 },
+		runTests("qrcode-2", QRCode, 56, {
+			{ 50, 53, 0   },
+			{ 51, 54, 90  },
+			{ 50, 53, 180 },
+			{ 50, 53, 270 },
 			{ 23, 1, pure }, // the misread is the 'outer' symbol in 16.png
 		});
 

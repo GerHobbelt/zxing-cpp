@@ -35,20 +35,20 @@ jobs:
     - name: Configure
       run: >
         cmake -S . -B build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DBUILD_SHARED_LIBS=ON
-        -DZXING_BLACKBOX_TESTS=ON -DZXING_INSTALL_TEST=ON -DZXING_UNIT_TESTS=ON -DZXING_PYTHON_MODULE=ON
+        -DZXING_BLACKBOX_TESTS=ON -DZXING_TEST_DOTNET=ON -DZXING_TEST_INSTALL=ON -DZXING_UNIT_TESTS=ON -DZXING_PYTHON_MODULE=ON
 
     - name: Build
-      run: cmake --build build -j8 --config ${{env.BUILD_TYPE}}
+      run: cmake --build build --parallel --config ${{env.BUILD_TYPE}}
 
-    # - name: Set PATH for Tests
-    #   shell: bash # to make the $GITHUB_PATH update work
-    #   if: runner.os == 'Windows'
-    #   run: |
-    #     echo "${GITHUB_WORKSPACE}/build/core/${BUILD_TYPE}" >> $GITHUB_PATH
-    #     echo "${GITHUB_WORKSPACE}/build/lib/${BUILD_TYPE}" >> $GITHUB_PATH
+    - name: Set PATH for Tests
+      shell: bash # to make the $GITHUB_PATH update work
+      if: runner.os == 'Windows'
+      run: |
+        echo "${GITHUB_WORKSPACE}/build/core/${BUILD_TYPE}" >> $GITHUB_PATH
+        echo "${GITHUB_WORKSPACE}/build/bin/${BUILD_TYPE}" >> $GITHUB_PATH
+        cp "${GITHUB_WORKSPACE}/build/core/Release/ZXing.dll" "${GITHUB_WORKSPACE}/build/wrappers/python/Release/"
 
     - name: Test
-      if: runner.os != 'Windows' # need to disable ctest on Windows when build as shared library for now
       run: ctest --test-dir build -V -C ${{env.BUILD_TYPE}}
 
     - name: Install
@@ -61,7 +61,7 @@ jobs:
         name: ${{matrix.os}}-artifacts
         path: install
 
-  build-experimental:
+  build-exp:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -76,13 +76,19 @@ jobs:
       run: >
         cmake -S . -B build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DBUILD_SHARED_LIBS=ON
         -DZXING_READERS=ON -DZXING_WRITERS=BOTH -DZXING_EXPERIMENTAL_API=ON
-        -DZXING_BLACKBOX_TESTS=ON -DZXING_INSTALL_TEST=ON -DZXING_UNIT_TESTS=OFF -DZXING_PYTHON_MODULE=OFF
+        -DZXING_BLACKBOX_TESTS=ON -DZXING_TEST_INSTALL=ON -DZXING_UNIT_TESTS=OFF -DZXING_PYTHON_MODULE=OFF
 
     - name: Build
-      run: cmake --build build -j8 --config ${{env.BUILD_TYPE}}
+      run: cmake --build build --parallel --config ${{env.BUILD_TYPE}}
+
+    - name: Set PATH for Tests
+      shell: bash # to make the $GITHUB_PATH update work
+      if: runner.os == 'Windows'
+      run: |
+        echo "${GITHUB_WORKSPACE}/build/core/${BUILD_TYPE}" >> $GITHUB_PATH
+        echo "${GITHUB_WORKSPACE}/build/bin/${BUILD_TYPE}" >> $GITHUB_PATH
 
     - name: Test
-      if: runner.os != 'Windows' # need to disable ctest on Windows when build as shared library for now
       run: ctest --test-dir build -V -C ${{env.BUILD_TYPE}}
 
     - name: Install
@@ -104,7 +110,7 @@ jobs:
 
     - name: Configure
       run: >
-        cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
         -DZXING_BLACKBOX_TESTS=ON -DZXING_UNIT_TESTS=ON -DZXING_PYTHON_MODULE=OFF -DZXING_C_API=OFF
         -DCMAKE_CXX_COMPILER=clang++
         -DCMAKE_CXX_FLAGS="-march=native -fsanitize=address,undefined -fno-optimize-sibling-calls -fsanitize-address-use-after-scope -fno-omit-frame-pointer"
@@ -112,7 +118,26 @@ jobs:
         -DCMAKE_C_FLAGS="-march=native -fsanitize=address,undefined -fno-optimize-sibling-calls -fsanitize-address-use-after-scope -fno-omit-frame-pointer"
 
     - name: Build
-      run: cmake --build build -j8
+      run: cmake --build build --parallel
+
+    - name: Test
+      run: ctest -V --test-dir build
+
+  build-old-writers:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        submodules: true
+
+    - name: Configure
+      run: >
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DZXING_READERS=ON -DZXING_WRITERS=OLD -DZXING_PYTHON_MODULE=ON -DZXING_C_API=ON
+        -DZXING_BLACKBOX_TESTS=ON -DZXING_TEST_INSTALL=ON -DZXING_UNIT_TESTS=ON -DZXING_PYTHON_MODULE=ON
+
+    - name: Build
+      run: cmake --build build --parallel
 
     - name: Test
       run: ctest -V --test-dir build
@@ -247,10 +272,7 @@ jobs:
         path: wrappers/python/zxingcpp.*
 
   build-rust:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: wrappers/rust
@@ -271,11 +293,16 @@ jobs:
     - name: Test
       run: cargo test --release --all-features
 
-    # disable for now, as this started to cause random failures like "error: attempt to get status of nonexistent file 'zint/backend/rss.c'"
-    # this is apparently related with the used symlinks
-    # - name: Package
-    #   # --allow-dirty is required on the windows build (but not the ubuntu build?!)
-    #   run: cargo package --verbose --allow-dirty --all-features
+    - name: Package
+      # --allow-dirty is required on the windows build (but not the ubuntu build?!)
+      run: |
+        cargo package --all-features
+        cargo publish --dry-run
+
+    - uses: actions/upload-artifact@v6
+      with:
+        name: rust-artifacts
+        path: wrappers/rust/target/package/*.crate
 
   build-wasm:
     runs-on: ubuntu-latest
@@ -345,16 +372,10 @@ jobs:
         echo "tgz=$tgz" >> $GITHUB_OUTPUT
         echo "zip=$zip" >> $GITHUB_OUTPUT
 
-    - name: Upload tarball archive
-      if: steps.find.outputs.tgz != ''
+    - name: Upload source_artifacts
       uses: actions/upload-artifact@v6
       with:
-        name: ${{ steps.find.outputs.tgz }}
-        path: ${{ steps.find.outputs.tgz }}
-
-    - name: Upload zip archive
-      if: steps.find.outputs.zip != ''
-      uses: actions/upload-artifact@v6
-      with:
-        name: ${{ steps.find.outputs.zip }}
-        path: ${{ steps.find.outputs.zip }}
+        name: source_artifacts
+        path: |
+          ${{ steps.find.outputs.tgz }}
+          ${{ steps.find.outputs.zip }}

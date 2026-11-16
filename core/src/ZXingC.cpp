@@ -227,6 +227,11 @@ uint8_t* ZXing_Barcode_bytesECI(const ZXing_Barcode* barcode, int* len)
 	return copy(barcode->bytesECI(), len);
 }
 
+char* ZXing_Barcode_extra(const ZXing_Barcode* barcode, const char* key)
+{
+	return copy(barcode->extra(key ? key : ""));
+}
+
 #define ZX_GETTER(TYPE, NAME, TRANS) \
 	TYPE ZXing_Barcode_##NAME(const ZXing_Barcode* barcode) { return TRANS(barcode->NAME()); }
 
@@ -316,7 +321,7 @@ void ZXing_ReaderOptions_setFormats(ZXing_ReaderOptions* opts, const ZXing_Barco
 	if (!formats || !count)
 		return;
 	if (count == -1) // determine count by looking for null terminator
-		for (; formats[count] != ZXing_BarcodeFormat_None; ++count)
+		for (count = 0; formats[count] != ZXing_BarcodeFormat_None; ++count)
 			;
 	std::vector<BarcodeFormat> v((BarcodeFormat*)formats, (BarcodeFormat*)formats + count);
 	opts->formats(std::move(v));
@@ -404,7 +409,7 @@ void ZXing_WriterOptions_delete(ZXing_WriterOptions* opts)
 
 #define ZX_PROPERTY(TYPE, NAME, CAP_NAME) \
 	TYPE ZXing_WriterOptions_get##CAP_NAME(const ZXing_WriterOptions* opts) { return opts->NAME(); } \
-	void ZXing_WriterOptions_set##CAP_NAME(ZXing_WriterOptions* opts, TYPE val) { opts->NAME(val); }
+	void ZXing_WriterOptions_set##CAP_NAME(ZXing_WriterOptions* opts, TYPE NAME) { opts->NAME(NAME); }
 
 ZX_PROPERTY(int, scale, Scale)
 ZX_PROPERTY(int, rotate, Rotate)

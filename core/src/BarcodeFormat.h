@@ -32,15 +32,11 @@
 	X(Code39Std,        'A', 's', "lrw I",   8, ZXING_ENABLE_1D,         "Code 39 Standard") \
 	X(Code39Ext,        'A', 'e', "lr  I",   9, ZXING_ENABLE_1D,         "Code 39 Extended") \
 	X(Code32,           'A', '2', "lr  I", 129, ZXING_ENABLE_1D,         "Code 32") \
-	X(LOGMARS,          'A', 'l', "lr  I",  50, ZXING_ENABLE_1D,         "LOGMARS") \
 	X(PZN,              'A', 'p', "lr  I",  52, ZXING_ENABLE_1D,         "Pharmazentralnummer") \
-	X(VIN,              'A', 'v', "lr  I",  73, ZXING_ENABLE_1D,         "VIN") \
 	X(Code93,           'G', ' ', "lrw I",  25, ZXING_ENABLE_1D,         "Code 93") \
 	X(Code128,          'C', ' ', "lrwGI",  20, ZXING_ENABLE_1D,         "Code 128") \
 	X(ITF,              'I', ' ', "lrw I",   3, ZXING_ENABLE_1D,         "ITF") \
 	X(ITF14,            'I', '4', "lr  I",  89, ZXING_ENABLE_1D,         "ITF-14") \
-	X(Leitcode,         'I', 'l', "lr  I",  21, ZXING_ENABLE_1D,         "Leitcode") \
-	X(Identcode,        'I', 'i', "lr  I",  22, ZXING_ENABLE_1D,         "Identcode") \
 	X(DataBar,          'e', ' ', "lr GR",  29, ZXING_ENABLE_1D,         "DataBar") \
 	X(DataBarOmni,      'e', 'o', "lr GR",  29, ZXING_ENABLE_1D,         "DataBar Omni") \
 	X(DataBarStk,       'e', 's', "lr GR",  79, ZXING_ENABLE_1D,         "DataBar Stacked") \
@@ -61,7 +57,7 @@
 	X(PDF417,           'L', ' ', "mrw  ",  55, ZXING_ENABLE_PDF417,     "PDF417") \
 	X(CompactPDF417,    'L', 'c', "mr   ",  56, ZXING_ENABLE_PDF417,     "Compact PDF417") \
 	X(MicroPDF417,      'L', 'm', "m    ",  84, ZXING_ENABLE_PDF417,     "MicroPDF417") \
-	X(Aztec,            'z', ' ', "mrwG ",  92, ZXING_ENABLE_AZTEC,      "Aztec") \
+	X(Aztec,            'z', ' ', "mr G ",  92, ZXING_ENABLE_AZTEC,      "Aztec") \
 	X(AztecCode,        'z', 'c', "mrwG ",  92, ZXING_ENABLE_AZTEC,      "Aztec Code") \
 	X(AztecRune,        'z', 'r', "mr   ", 128, ZXING_ENABLE_AZTEC,      "Aztec Rune") \
 	X(QRCode,           'Q', ' ', "mrwG ",  58, ZXING_ENABLE_QRCODE,     "QR Code") \
@@ -261,80 +257,3 @@ std::string ToString(const BarcodeFormats& formats);
 } // namespace ZXing
 
 #endif // __cplusplus
-
-#if 0
-/*
-* Copyright 2016 Nu-book Inc.
-* Copyright 2016 ZXing authors
-*/
-// SPDX-License-Identifier: Apache-2.0
-
-#pragma once
-
-#include "Flags.h"
-
-#include <string>
-#include <string_view>
-
-namespace ZXing {
-
-/**
-* Enumerates barcode formats known to this package.
-*/
-enum class BarcodeFormat
-{
-	// The values are an implementation detail. The c++ use-case (ZXing::Flags) could have been designed such that it
-	// would not have been necessary to explicitly set the values to single bit constants. This has been done to ease
-	// the interoperability with C-like interfaces, the python and the Qt wrapper.
-	None            = 0,         ///< Used as a return value if no valid barcode has been detected
-	Aztec           = (1 << 0),  ///< Aztec
-	Codabar         = (1 << 1),  ///< Codabar
-	Code39          = (1 << 2),  ///< Code39
-	Code93          = (1 << 3),  ///< Code93
-	Code128         = (1 << 4),  ///< Code128
-	DataBar         = (1 << 5),  ///< GS1 DataBar, formerly known as RSS 14
-	DataBarExpanded = (1 << 6),  ///< GS1 DataBar Expanded, formerly known as RSS EXPANDED
-	DataMatrix      = (1 << 7),  ///< DataMatrix
-	EAN8            = (1 << 8),  ///< EAN-8
-	EAN13           = (1 << 9),  ///< EAN-13
-	ITF             = (1 << 10), ///< ITF (Interleaved Two of Five)
-	MaxiCode        = (1 << 11), ///< MaxiCode
-	PDF417          = (1 << 12), ///< PDF417
-	QRCode          = (1 << 13), ///< QR Code
-	UPCA            = (1 << 14), ///< UPC-A
-	UPCE            = (1 << 15), ///< UPC-E
-	MicroQRCode     = (1 << 16), ///< Micro QR Code
-	RMQRCode        = (1 << 17), ///< Rectangular Micro QR Code
-	DXFilmEdge      = (1 << 18), ///< DX Film Edge Barcode
-	DataBarLimited  = (1 << 19), ///< GS1 DataBar Limited
-
-	LinearCodes = Codabar | Code39 | Code93 | Code128 | EAN8 | EAN13 | ITF | DataBar | DataBarExpanded | DataBarLimited
-				  | DXFilmEdge | UPCA | UPCE,
-	MatrixCodes = Aztec | DataMatrix | MaxiCode | PDF417 | QRCode | MicroQRCode | RMQRCode,
-	Any         = LinearCodes | MatrixCodes,
-
-	_max = DataBarLimited, ///> implementation detail, don't use
-};
-
-ZX_DECLARE_FLAGS(BarcodeFormats, BarcodeFormat)
-
-std::string ToString(BarcodeFormat format);
-std::string ToString(BarcodeFormats formats);
-
-/**
- * @brief Parse a string into a BarcodeFormat. '-' and '_' are optional.
- * @return None if str can not be parsed as a valid enum value
- */
-BarcodeFormat BarcodeFormatFromString(std::string_view str);
-
-/**
- * @brief Parse a string into a set of BarcodeFormats.
- * Separators can be (any combination of) '|', ',' or ' '.
- * Underscores are optional and input can be lower case.
- * e.g. "EAN-8 qrcode, Itf" would be parsed into [EAN8, QRCode, ITF].
- * @throws std::invalid_parameter if the string can not be fully parsed.
- */
-BarcodeFormats BarcodeFormatsFromString(std::string_view str);
-
-} // ZXing
-#endif // 0

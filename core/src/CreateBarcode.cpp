@@ -401,12 +401,10 @@ Barcode CreateBarcodeFromText(std::string_view contents, const CreatorOptions& o
 	return CreateBarcode(contents.data(), contents.size(), UNICODE_MODE, options);
 }
 
-#if __cplusplus > 201703L
 Barcode CreateBarcodeFromText(std::u8string_view contents, const CreatorOptions& options)
 {
 	return CreateBarcode(contents.data(), contents.size(), UNICODE_MODE, options);
 }
-#endif
 
 Barcode CreateBarcodeFromBytes(const void* data, int size, const CreatorOptions& options)
 {
@@ -419,20 +417,12 @@ zint_symbol* CreatorOptions::zint() const { return nullptr; }
 
 static Barcode CreateBarcode(BitMatrix&& bits, std::string_view contents, const CreatorOptions& opts)
 {
-	auto img = ToMatrix<uint8_t>(bits);
-
-#ifdef ZXING_READERS
-	(void)contents; // unused
-	return ReadBarcode({img.data(), img.width(), img.height(), ImageFormat::Lum},
-					   ReaderOptions().formats(opts.format()).isPure(true).binarizer(Binarizer::BoolCast));
-#else
 	Content content;
 	content.append(contents);
 
 	DecoderResult decRes(std::move(content));
 	DetectorResult detRes(std::move(bits), Rectangle<PointI>(0, 0, bits.width(), bits.height()));
 	return MatrixBarcode(std::move(decRes), std::move(detRes), opts.format());
-#endif
 }
 
 Barcode CreateBarcodeFromText(std::string_view contents, const CreatorOptions& opts)
@@ -446,12 +436,10 @@ Barcode CreateBarcodeFromText(std::string_view contents, const CreatorOptions& o
 	return CreateBarcode(writer.encode(std::string(contents), 0, opts.format() & BarcodeFormat::AllLinear ? 50 : 0), contents, opts);
 }
 
-#if __cplusplus > 201703L
 Barcode CreateBarcodeFromText(std::u8string_view contents, const CreatorOptions& opts)
 {
 	return CreateBarcodeFromText({reinterpret_cast<const char*>(contents.data()), contents.size()}, opts);
 }
-#endif
 
 Barcode CreateBarcodeFromBytes(const void* data, int size, const CreatorOptions& opts)
 {
@@ -478,12 +466,10 @@ Barcode CreateBarcodeFromText(std::string_view, const CreatorOptions&)
 	throw std::runtime_error("This build of zxing-cpp does not support creating barcodes.");
 }
 
-#if __cplusplus > 201703L
 Barcode CreateBarcodeFromText(std::u8string_view, const CreatorOptions&)
 {
 	throw std::runtime_error("This build of zxing-cpp does not support creating barcodes.");
 }
-#endif
 
 Barcode CreateBarcodeFromBytes(const void*, int, const CreatorOptions&)
 {

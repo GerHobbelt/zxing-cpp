@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QMainWindow>
 #include <QMediaCaptureSession>
+#include <QPushButton>
 #include <QMediaDevices>
 #include <QPainter>
 #include <QTimer>
@@ -28,6 +29,8 @@
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
 #include <QPermission>
 #endif
+
+using namespace ZXingQt;
 
 class VideoWidget : public QWidget
 {
@@ -46,15 +49,9 @@ public:
 		update();
 	}
 
-	void setBarcodes(const QVector<ZXingQt::Barcode>& barcodes)
+	void setBarcodes(const QList<Barcode>& barcodes)
 	{
 		_barcodes = barcodes;
-		update();
-	}
-
-	void clearBarcodes()
-	{
-		_barcodes.clear();
 		update();
 	}
 
@@ -97,7 +94,7 @@ protected:
 			int barcodeIndex = 1;
 			for (const auto& barcode : _barcodes) {
 				const auto& position = barcode.position();
-				painter.setPen(QPen(Qt::red, 3));
+				painter.setPen(QPen(barcode.isValid() ? Qt::green : Qt::red, 3));
 				for (int i = 0; i < 4; ++i)
 					painter.drawLine(mapPoint(position[i]), mapPoint(position[(i + 1) % 4]));
 
@@ -121,7 +118,7 @@ protected:
 
 private:
 	QVideoFrame _frame;
-	QVector<ZXingQt::Barcode> _barcodes;
+	QList<Barcode> _barcodes;
 };
 
 class CameraReaderWidget : public QMainWindow
@@ -135,8 +132,7 @@ public:
 		resize(640, 480);
 
 		setupUI();
-		setupCamera();
-		setupBarcodeReader();
+		setupCameraAndReader();
 	}
 
 	~CameraReaderWidget() { _camera->stop(); }
@@ -181,25 +177,67 @@ private:
 		// Info label overlay (top-left aligned)
 		_infoLabel = new QLabel(videoContainer);
 		_infoLabel->setStyleSheet(
-			QStringLiteral("QLabel { color: white; background-color: rgba(128, 128, 128, 180); padding: 10px; }"));
+			QStringLiteral("QLabel { color: white; background-color: rgba(40, 40, 40, 200); padding: 12px 16px; border-radius: 8px; }"));
 		_infoLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
 		_infoLabel->setText(tr("Initializing camera..."));
 		_infoLabel->adjustSize();
 		gridLayout->addWidget(_infoLabel, 0, 0, 1, 1, Qt::AlignTop | Qt::AlignLeft);
 
-		// Controls overlay (bottom-right aligned)
+		// Settings button (bottom-right aligned)
+		_settingsButton = new QPushButton(QStringLiteral("⚙"), videoContainer);
+		_settingsButton->setFixedSize(48, 48);
+		_settingsButton->setStyleSheet(
+			QStringLiteral("QPushButton { "
+						   "  background-color: rgba(40, 40, 40, 200); "
+						   "  color: white; "
+						   "  border: none; "
+						   "  border-radius: 24px; "
+						   "  font-size: 24px; "
+						   "} "
+						   "QPushButton:hover { "
+						   "  background-color: rgba(60, 60, 60, 220); "
+						   "} "
+						   "QPushButton:pressed { "
+						   "  background-color: rgba(80, 80, 80, 240); "
+						   "}"));
+		_settingsButton->setCursor(Qt::PointingHandCursor);
+		connect(_settingsButton, &QPushButton::clicked, this, &CameraReaderWidget::toggleSettings);
+		gridLayout->addWidget(_settingsButton, 0, 0, 1, 1, Qt::AlignBottom | Qt::AlignRight);
+
+		// Controls panel (initially hidden)
 		_controlsWidget = new QWidget(videoContainer);
 		_controlsWidget->setStyleSheet(
-			QStringLiteral("QWidget#controlsWidget { background-color: rgba(128, 128, 128, 180); padding: 10px; } "
-						   "QCheckBox { color: white; background: transparent; }"));
+			QStringLiteral("QWidget#controlsWidget { "
+						   "  background-color: rgba(40, 40, 40, 230); "
+						   "  border-radius: 12px; "
+						   "} "
+						   "QCheckBox, QLabel { "
+						   "  color: white; "
+						   "  background: transparent; "
+						   "  font-size: 13px; "
+						   "}"));
 		_controlsWidget->setObjectName(QStringLiteral("controlsWidget"));
+		_controlsWidget->hide();
 		auto controlsLayout = new QVBoxLayout(_controlsWidget);
-		controlsLayout->setContentsMargins(10, 10, 10, 10);
-		controlsLayout->setSpacing(5);
+		controlsLayout->setContentsMargins(16, 16, 16, 16);
+		controlsLayout->setSpacing(8);
 
-		auto addCheckBox = [&](QCheckBox*& checkbox, const QString& text) {
+		// Header with close button
+		auto headerLayout = new QHBoxLayout();
+		headerLayout->addWidget(new QLabel(tr("Settings")));
+		headerLayout->addStretch();
+
+		auto closeButton = new QPushButton(QStringLiteral("✕"));
+		closeButton->setFixedSize(24, 24);
+		closeButton->setStyleSheet(QStringLiteral("QPushButton { background: transparent; border: none; color: white; font-size: 18px; }"));
+		closeButton->setCursor(Qt::PointingHandCursor);
+		connect(closeButton, &QPushButton::clicked, _controlsWidget, &QWidget::hide);
+		headerLayout->addWidget(closeButton);
+		controlsLayout->addLayout(headerLayout);
+
+		auto addCheckBox = [&](QCheckBox*& checkbox, const QString& text, bool defaultValue = true) {
 			checkbox = new QCheckBox(text);
-			checkbox->setChecked(true);
+			checkbox->setChecked(defaultValue);
 			connect(checkbox, &QCheckBox::toggled, this, &CameraReaderWidget::updateReaderOptions);
 			controlsLayout->addWidget(checkbox);
 		};
@@ -208,15 +246,33 @@ private:
 		addCheckBox(_tryHarderCheck, tr("Try Harder"));
 		addCheckBox(_tryInvertCheck, tr("Try Invert"));
 		addCheckBox(_tryDownscaleCheck, tr("Try Downscale"));
-		addCheckBox(_linearCodesCheck, tr("Linear Codes"));
-		addCheckBox(_matrixCodesCheck, tr("Matrix Codes"));
+		addCheckBox(_returnErrorsCheck, tr("Return Errors"), false);
 
-		controlsLayout->addStretch();
+		// Format filter combobox
+		_formatCombo = new QComboBox();
+		for (auto format : ListBarcodeFormats())
+			_formatCombo->addItem(ToString(format), static_cast<unsigned int>(format));
+
+		connect(_formatCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &CameraReaderWidget::updateReaderOptions);
+		controlsLayout->addWidget(_formatCombo);
+
+		// Position controls panel above the settings button with some margin
 		gridLayout->addWidget(_controlsWidget, 0, 0, 1, 1, Qt::AlignBottom | Qt::AlignRight);
 	}
 
-	void setupCamera()
+	void toggleSettings()
 	{
+		if (_controlsWidget->isVisible()) {
+			_controlsWidget->hide();
+		} else {
+			_controlsWidget->show();
+			_controlsWidget->adjustSize();
+		}
+	}
+
+	void setupCameraAndReader()
+	{
+		// Create camera and video pipeline
 		_camera = new QCamera(this);
 		_camera->setFocusMode(QCamera::FocusModeAutoNear);
 
@@ -233,7 +289,7 @@ private:
 		_videoSink = new QVideoSink(this);
 		_captureSession->setVideoOutput(_videoSink);
 
-		connect(_videoSink, &QVideoSink::videoFrameChanged, this, &CameraReaderWidget::onVideoFrameChanged);
+		connect(_videoSink, &QVideoSink::videoFrameChanged, _videoWidget, &VideoWidget::setVideoFrame);
 
 		if (QMediaDevices::videoInputs().isEmpty()) {
 			_infoLabel->setText(tr("No camera found"));
@@ -265,16 +321,15 @@ private:
 #else
 		_camera->start();
 #endif
-	}
 
-	void setupBarcodeReader()
-	{
-		_barcodeReader = new ZXingQt::BarcodeReader(this);
-		_barcodeReader->setTextMode(ZXingQt::TextMode::HRI);
+		// Create barcode reader and configure
+		_barcodeReader = new BarcodeReader(this);
+		_barcodeReader->setVideoSink(_videoSink);
+
+		connect(_barcodeReader, &BarcodeReader::foundBarcodes, this, &CameraReaderWidget::onBarcodesFound);
+		connect(_barcodeReader, &BarcodeReader::foundNoBarcodes, this, &CameraReaderWidget::onFoundNoBarcodes);
+
 		updateReaderOptions();
-
-		connect(_barcodeReader, &ZXingQt::BarcodeReader::foundBarcodes, this, &CameraReaderWidget::onBarcodesFound);
-		connect(_barcodeReader, &ZXingQt::BarcodeReader::foundNoBarcodes, this, &CameraReaderWidget::onFoundNoBarcodes);
 
 		_resetTimer = new QTimer(this);
 		_resetTimer->setSingleShot(true);
@@ -284,29 +339,17 @@ private:
 
 	void updateReaderOptions()
 	{
-		ZXingQt::BarcodeFormats formats;
-		if (_linearCodesCheck->isChecked())
-			formats.push_back(ZXingQt::BarcodeFormat::AllLinear);
-		if (_matrixCodesCheck->isChecked())
-			formats.push_back(ZXingQt::BarcodeFormat::AllMatrix);
-
-		_barcodeReader->setFormats(std::move(formats));
+		_barcodeReader->setFormats({static_cast<BarcodeFormat>(_formatCombo->currentData().toUInt())});
 		_barcodeReader->setTryRotate(_tryRotateCheck->isChecked());
 		_barcodeReader->setTryHarder(_tryHarderCheck->isChecked());
 		_barcodeReader->setTryInvert(_tryInvertCheck->isChecked());
 		_barcodeReader->setTryDownscale(_tryDownscaleCheck->isChecked());
+		_barcodeReader->setReturnErrors(_returnErrorsCheck->isChecked());
 	}
 
 private Q_SLOTS:
-	void onVideoFrameChanged(const QVideoFrame& frame)
-	{
-		_videoWidget->setVideoFrame(frame);
 
-		// Process frame for barcode reading (in background thread)
-		_barcodeReader->read(frame);
-	}
-
-	void onBarcodesFound(const QVector<ZXingQt::Barcode>& barcodes)
+	void onBarcodesFound(const QList<Barcode>& barcodes)
 	{
 		if (barcodes.isEmpty())
 			return;
@@ -319,13 +362,14 @@ private Q_SLOTS:
 			const auto& barcode = barcodes[i];
 			if (barcodes.size() > 1)
 				infoParts.append(tr("[%1]").arg(i + 1));
-			infoParts.append(tr("Format: %1").arg(barcode.formatName()));
-			infoParts.append(tr("Text: %1").arg(barcode.text()));
-			infoParts.append(tr("Type: %1").arg(barcode.contentTypeName()));
-			if (i < barcodes.size() - 1)
-				infoParts.append(QStringLiteral(""));
+			infoParts.append(tr("Format: %1").arg(ToString(barcode.format())));
+			if (barcode.isValid())
+				infoParts.append(tr("Text: %1").arg(barcode.text()));
+			else
+				infoParts.append(tr("Error: %1").arg(ToString(barcode.error())));
+			infoParts.append(tr("Type: %1").arg(ToString(barcode.contentType())));
+			infoParts.append(QStringLiteral(""));
 		}
-		infoParts.append(QStringLiteral(""));
 		infoParts.append(tr("Time: %1 ms").arg(_barcodeReader->runTime.loadRelaxed()));
 
 		_infoLabel->setText(infoParts.join(QStringLiteral("\n")));
@@ -335,7 +379,7 @@ private Q_SLOTS:
 
 	void onFoundNoBarcodes()
 	{
-		_videoWidget->clearBarcodes();
+		_videoWidget->setBarcodes({});
 
 		if (!_resetTimer->isActive()) {
 			_infoLabel->setText(tr("No barcode found (in %1 ms)").arg(_barcodeReader->runTime.loadRelaxed()));
@@ -357,19 +401,20 @@ private Q_SLOTS:
 private:
 	VideoWidget* _videoWidget = nullptr;
 	QLabel* _infoLabel = nullptr;
+	QPushButton* _settingsButton = nullptr;
 	QWidget* _controlsWidget = nullptr;
 	QComboBox* _cameraCombo = nullptr;
+	QComboBox* _formatCombo = nullptr;
 	QCheckBox* _tryRotateCheck = nullptr;
 	QCheckBox* _tryHarderCheck = nullptr;
 	QCheckBox* _tryInvertCheck = nullptr;
 	QCheckBox* _tryDownscaleCheck = nullptr;
-	QCheckBox* _linearCodesCheck = nullptr;
-	QCheckBox* _matrixCodesCheck = nullptr;
+	QCheckBox* _returnErrorsCheck = nullptr;
 
 	QCamera* _camera = nullptr;
 	QMediaCaptureSession* _captureSession = nullptr;
 	QVideoSink* _videoSink = nullptr;
-	ZXingQt::BarcodeReader* _barcodeReader = nullptr;
+	BarcodeReader* _barcodeReader = nullptr;
 	QTimer* _resetTimer = nullptr;
 };
 

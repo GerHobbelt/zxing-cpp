@@ -4,14 +4,15 @@ project(ZXing)
 
 option (ZXING_READERS "Build with reader support (decoders)" ON)
 set    (ZXING_WRITERS "ON" CACHE STRING "Build with old and/or new writer (encoder) backend (OFF/ON/OLD/NEW/BOTH)")
-option (ZXING_USE_BUNDLED_ZINT "Use the bundled libzint for barcode creation/writing" ON)
 option (ZXING_C_API "Build the C-API" OFF)
 option (ZXING_EXPERIMENTAL_API "Build with experimental API" OFF)
 option (ZXING_EXAMPLES "Build the example barcode reader/writer applications" ON)
 option (ZXING_BLACKBOX_TESTS "Build the black box reader/writer tests" OFF)
 option (ZXING_UNIT_TESTS "Build the unit tests (don't enable for production builds)" OFF)
+option (ZXING_INSTALL_TEST "Test if the installed/public API works" OFF)
 option (ZXING_PYTHON_MODULE "Build the python module" OFF)
 set    (ZXING_DEPENDENCIES "AUTO" CACHE STRING "Fetch from github or use locally installed (AUTO/GITHUB/LOCAL)")
+option (ZXING_CLANG_TIDY "Enable clang-tidy analysis" OFF)
 
 if (WIN32)
     option (BUILD_SHARED_LIBS "Build and link as shared library" OFF)
@@ -52,14 +53,30 @@ endif()
 
 if (NOT DEFINED CMAKE_CXX_STANDARD)
     set (CMAKE_CXX_STANDARD 20)
-    # Allow the fallback to earlier versions if the compiler does not support it.
-    # set(CMAKE_CXX_STANDARD_REQUIRED ON)
-endif()
-if (NOT DEFINED CMAKE_CXX_EXTENSIONS)
+    set (CMAKE_CXX_STANDARD_REQUIRED ON)
     set (CMAKE_CXX_EXTENSIONS OFF)
 endif()
 
 set(CMAKE_COLOR_DIAGNOSTICS ON)
+
+if (ZXING_CLANG_TIDY)
+    find_program(CMAKE_CXX_CLANG_TIDY NAMES "clang-tidy" DOC "Path to clang-tidy executable")
+    if (NOT CMAKE_CXX_CLANG_TIDY)
+        message(WARNING "clang-tidy not found.")
+    else()
+        message(STATUS "clang-tidy found: ${CMAKE_CXX_CLANG_TIDY}")
+        set(ZXING_DISABLE_PCH ON)
+    endif()
+endif()
+
+# make installed binaries relocatable on macOS and Linux
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+if(APPLE)
+    set(CMAKE_MACOSX_RPATH ON) # make the binar
+    set(CMAKE_INSTALL_RPATH "@loader_path/../lib")
+elseif(UNIX)
+    set(CMAKE_INSTALL_RPATH "$ORIGIN/../lib")
+endif()
 
 add_subdirectory (core)
 
@@ -69,12 +86,23 @@ include(zxing.cmake)
 
 if (ZXING_EXAMPLES)
     add_subdirectory (example)
+    add_subdirectory (wrappers/qt)
 endif()
 if (ZXING_BLACKBOX_TESTS)
     add_subdirectory (test/blackbox)
 endif()
 if (ZXING_UNIT_TESTS)
     add_subdirectory (test/unit)
+endif()
+if (ZXING_INSTALL_TEST)
+    add_test(
+        NAME InstallTest
+        COMMAND
+            ${CMAKE_COMMAND}
+            -DPROJECT_BINARY_DIR=${CMAKE_BINARY_DIR}
+            -DSOURCE_DIR=${CMAKE_SOURCE_DIR}/test/install
+            -P ${CMAKE_SOURCE_DIR}/test/install/run.cmake
+    )
 endif()
 if (ZXING_PYTHON_MODULE)
     add_subdirectory (wrappers/python)

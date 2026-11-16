@@ -9,11 +9,11 @@
 
 #include "BarcodeFormat.h"
 #include "ContentType.h"
-#include "ReaderOptions.h" // for TextMode
 #include "Error.h"
 #include "ImageView.h"
 #include "Quadrilateral.h"
-#include "StructuredAppend.h"
+#include "ReaderOptions.h" // for TextMode
+#include "Version.h" // ZXING_... macros
 
 #include <memory>
 #include <string>
@@ -69,7 +69,15 @@ public:
 
 	const Error& error() const;
 
+	/**
+	 * @brief format returns the BarcodeFormat of the barcode
+	 */
 	BarcodeFormat format() const;
+
+	/**
+	 * @brief symbology returns the symbology of the barcode format (e.g. EAN/UPC for EAN13, EAN8, UPCA, etc.)
+	 */
+	BarcodeFormat symbology() const { return Symbology(format()); }
 
 	/**
 	 * @brief bytes is the raw / standard content without any modifications like character set conversions
@@ -82,12 +90,12 @@ public:
 	std::vector<uint8_t> bytesECI() const;
 
 	/**
-	 * @brief text returns the bytes() content rendered to unicode/utf8 text accoring to specified TextMode
+	 * @brief text returns the bytes() content rendered to unicode/utf8 text according to specified TextMode
 	 */
 	std::string text(TextMode mode) const;
 
 	/**
-	 * @brief text returns the bytes() content rendered to unicode/utf8 text accoring to the TextMode set in the ReaderOptions
+	 * @brief text returns the bytes() content rendered to unicode/utf8 text according to the TextMode set in the ReaderOptions
 	 */
 	std::string text() const;
 
@@ -97,7 +105,7 @@ public:
 	ContentType contentType() const;
 
 	/**
-	 * @brief hasECI specifies wheter or not an ECI tag was found
+	 * @brief hasECI specifies whether or not an ECI tag was found
 	 */
 	bool hasECI() const;
 
@@ -113,7 +121,7 @@ public:
 	 */
 	bool isMirrored() const;
 	/**
-	 * @brief isInverted is the symbol inverted / has reveresed reflectance (see ReaderOptions::tryInvert)
+	 * @brief isInverted is the symbol inverted / has reversed reflectance (see ReaderOptions::tryInvert)
 	 */
 	bool isInverted() const;
 
@@ -192,7 +200,7 @@ public:
 /**
  * @brief Merge a list of Barcodes from one Structured Append sequence to a single barcode
  */
-Barcode MergeStructuredAppendSequence(const Barcodes& results);
+Barcode MergeStructuredAppendSequence(const Barcodes& barcodes);
 
 /**
  * @brief Automatically merge all Structured Append sequences found in the given list of barcodes

@@ -33,30 +33,30 @@ namespace ZXing::OneD {
 
 Reader::Reader(const ReaderOptions& opts) : ZXing::Reader(opts)
 {
+	using enum BarcodeFormat;
+
 	_readers.reserve(8);
 
-	auto formats = opts.formats().empty() ? BarcodeFormat::Any : opts.formats();
-
-	if (formats.testFlags(BarcodeFormat::EAN13 | BarcodeFormat::UPCA | BarcodeFormat::EAN8 | BarcodeFormat::UPCE))
+	if (opts.hasFormat(EANUPC))
 		_readers.emplace_back(new MultiUPCEANReader(opts));
 
-	if (formats.testFlag(BarcodeFormat::Code39))
+	if (opts.hasFormat(Code39))
 		_readers.emplace_back(new Code39Reader(opts));
-	if (formats.testFlag(BarcodeFormat::Code93))
+	if (opts.hasFormat(Code93))
 		_readers.emplace_back(new Code93Reader(opts));
-	if (formats.testFlag(BarcodeFormat::Code128))
+	if (opts.hasFormat(Code128))
 		_readers.emplace_back(new Code128Reader(opts));
-	if (formats.testFlag(BarcodeFormat::ITF))
+	if (opts.hasFormat(ITF))
 		_readers.emplace_back(new ITFReader(opts));
-	if (formats.testFlag(BarcodeFormat::Codabar))
+	if (opts.hasFormat(Codabar))
 		_readers.emplace_back(new CodabarReader(opts));
-	if (formats.testFlag(BarcodeFormat::DataBar))
+	if (opts.hasFormat(DataBarOmD))
 		_readers.emplace_back(new DataBarReader(opts));
-	if (formats.testFlag(BarcodeFormat::DataBarExpanded))
+	if (opts.hasFormat(DataBarExp))
 		_readers.emplace_back(new DataBarExpandedReader(opts));
-	if (formats.testFlag(BarcodeFormat::DataBarLimited))
+	if (opts.hasFormat(DataBarLtd))
 		_readers.emplace_back(new DataBarLimitedReader(opts));
-	if (formats.testFlag(BarcodeFormat::DXFilmEdge))
+	if (opts.hasFormat(DXFilmEdge))
 		_readers.emplace_back(new DXFilmEdgeReader(opts));
 }
 
@@ -133,7 +133,7 @@ BarcodesData DoDecode(const std::vector<std::unique_ptr<RowReader>>& readers, co
 		bool val = false;
 		int x = 0;
 		for (auto b : bars) {
-			for(int j = 0; j < b; ++j)
+			for(unsigned j = 0; j < b; ++j)
 				dbg.set(x++, rowNumber, val);
 			val = !val;
 		}
@@ -224,12 +224,7 @@ BarcodesData DoDecode(const std::vector<std::unique_ptr<RowReader>>& readers, co
 
 out:
 	// remove all symbols with insufficient line count
-#ifdef __cpp_lib_erase_if
 	std::erase_if(res, [&](auto&& r) { return r.lineCount < minLineCount; });
-#else
-	auto it = std::remove_if(res.begin(), res.end(), [&](auto&& r) { return r.lineCount < minLineCount; });
-	res.erase(it, res.end());
-#endif
 
 	// if symbols overlap, remove the one with a lower line count
 	for (auto a = res.begin(); a != res.end(); ++a)
@@ -237,12 +232,7 @@ out:
 			if (HaveIntersectingBoundingBoxes(a->position, b->position))
 				*(a->lineCount < b->lineCount ? a : b) = BarcodeData();
 
-#ifdef __cpp_lib_erase_if
 	std::erase_if(res, [](auto&& r) { return r.format == BarcodeFormat::None; });
-#else
-	it = std::remove_if(res.begin(), res.end(), [](auto&& r) { return r.format == BarcodeFormat::None; });
-	res.erase(it, res.end());
-#endif
 
 #ifdef PRINT_DEBUG
 	SaveAsPBM(dbg, rotate ? "od-log-r.pnm" : "od-log.pnm");

@@ -33,8 +33,8 @@ class WriterOptions
 public:
 	WriterOptions();
 	~WriterOptions();
-	WriterOptions(WriterOptions&&);
-	WriterOptions& operator=(WriterOptions&&);
+	WriterOptions(WriterOptions&&) noexcept;
+	WriterOptions& operator=(WriterOptions&&) noexcept;
 
 #define ZX_PROPERTY(TYPE, NAME) \
 	TYPE NAME() const noexcept; \
@@ -85,7 +85,7 @@ std::string WriteBarcodeToUtf8(const Barcode& barcode, const WriterOptions& opti
  *
  * @param barcode  Barcode to write
  * @param options  WriterOptions to parameterize rendering
- * @return Image  Bitmap reprentation of barcode symbol
+ * @return Image  Bitmap representation of barcode symbol
  */
 Image WriteBarcodeToImage(const Barcode& barcode, const WriterOptions& options = {});
 

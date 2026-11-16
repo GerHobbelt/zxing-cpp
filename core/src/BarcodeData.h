@@ -15,6 +15,7 @@
 #include "StructuredAppend.h"
 
 #include <memory>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -53,11 +54,7 @@ struct BarcodeData
 
 	inline bool isValid() const { return format != BarcodeFormat::None && !content.bytes.empty() && !error; }
 
-	inline int orientation() const
-	{
-		constexpr auto std_numbers_pi_v = 3.14159265358979323846; // TODO: c++20 <numbers>
-		return narrow_cast<int>(std::lround(position.orientation() * 180 / std_numbers_pi_v));
-	}
+	inline int orientation() const { return narrow_cast<int>(std::lround(position.orientation() * 180 / std::numbers::pi)); }
 };
 
 using BarcodesData = std::vector<BarcodeData>;
@@ -75,9 +72,9 @@ inline BarcodeData LinearBarcode(BarcodeFormat format, const std::string& text, 
 inline BarcodeData MatrixBarcode(DecoderResult&& decodeResult, DetectorResult&& detectorResult, BarcodeFormat format)
 {
 	auto extra = std::move(decodeResult).json();
-	if (JsonGetStr(extra, BarcodeExtra::Version).empty() && decodeResult.versionNumber())
+	if (JsonFind(extra, BarcodeExtra::Version).empty() && decodeResult.versionNumber())
 		extra += JsonProp(BarcodeExtra::Version, std::to_string(decodeResult.versionNumber()));
-	if (JsonGetStr(extra, BarcodeExtra::ECLevel).empty() && !decodeResult.ecLevel().empty())
+	if (JsonFind(extra, BarcodeExtra::ECLevel).empty() && !decodeResult.ecLevel().empty())
 		extra += JsonProp(BarcodeExtra::ECLevel, decodeResult.ecLevel());
 
 	extra += JsonProp(BarcodeExtra::ReaderInit, decodeResult.readerInit());

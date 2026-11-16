@@ -5,9 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "GTIN.h"
-#include "ReadBarcode.h"
-#include "Version.h"
-#include "WriteBarcode.h"
+#include "ZXingCpp.h"
 
 #include <cctype>
 #include <chrono>
@@ -55,7 +53,7 @@ static void PrintUsage(const char* exePath)
 			  << "               Text mode used to render the raw byte content into text\n"
 			  << "    -1         Print only file name, content/error on one line per file/barcode (implies '-mode Escaped')\n"
 			  << "    -symbol    Print the detected symbol (if available)\n"
-			  << "    -json      Print a complete JSON formated serialization\n"
+			  << "    -json      Print a complete JSON formatted serialization\n"
 #ifdef ZXING_EXPERIMENTAL_API
 			  << "    -denoise   Use extra denoiseing (closing operation)\n"
 #endif
@@ -66,10 +64,10 @@ static void PrintUsage(const char* exePath)
 			  << "    -version   Print version information\n"
 			  << "\n"
 			  << "Supported formats are:\n";
-	for (auto f : BarcodeFormats::all()) {
+	for (auto f : BarcodeFormats::list(BarcodeFormat::AllReadable)) {
 		std::cout << "    " << ToString(f) << "\n";
 	}
-	std::cout << "Formats can be lowercase, with or without '-', separated by ',' and/or '|'\n";
+	std::cout << "BarcodeFormats can be lowercase, with or without any of ' -_/', separated by ',' or '|'\n";
 }
 
 static bool ParseOptions(int argc, char* argv[], ReaderOptions& options, CLI& cli)
@@ -101,7 +99,7 @@ static bool ParseOptions(int argc, char* argv[], ReaderOptions& options, CLI& cl
 			try {
 				options.formats(BarcodeFormatsFromString(argv[i]));
 			} catch (const std::exception& e) {
-				std::cerr << e.what() << "\n";
+				std::cerr << "Error: " << e.what() << "\n\n";
 				return false;
 			}
 		} else if (is("-binarizer")) {
@@ -152,7 +150,7 @@ static bool ParseOptions(int argc, char* argv[], ReaderOptions& options, CLI& cl
 			PrintUsage(argv[0]);
 			exit(0);
 		} else if (is("-version") || is("--version")) {
-			std::cout << "ZXingReader " << ZXING_VERSION_STR << "\n";
+			std::cout << "ZXingReader " << Version() << "\n";
 			exit(0);
 		} else {
 			cli.filePaths.push_back(argv[i]);
@@ -244,7 +242,7 @@ int main(int argc, char* argv[])
 			}
 
 			if (cli.json) {
-				if (barcode.format() != ZXing::BarcodeFormat::None)
+				if (barcode.format() != BarcodeFormat::None)
 					std::cout << "{\"FilePath\":\"" << filePath << "\"," << barcode.extra("ALL").substr(1) << "\n";
 				continue;
 			}
@@ -274,8 +272,9 @@ int main(int argc, char* argv[])
 			}
 
 			std::cout << "Text:       \"" << barcode.text() << "\"\n"
-					  << "Bytes:      " << ToHex(options.textMode() == TextMode::ECI ? barcode.bytesECI() : barcode.bytes()) << "\n"
+					  << "Bytes:      " << barcode.text(options.textMode() == TextMode::ECI ? TextMode::HexECI : TextMode::Hex) << "\n"
 					  << "Format:     " << ToString(barcode.format()) << "\n"
+					  << "Symbology:  " << ToString(barcode.symbology()) << "\n"
 					  << "Identifier: " << barcode.symbologyIdentifier() << "\n"
 					  << "Content:    " << ToString(barcode.contentType()) << "\n"
 					  << "HasECI:     " << barcode.hasECI() << "\n"
@@ -296,13 +295,12 @@ int main(int argc, char* argv[])
 			if (barcode.lineCount())
 				std::cout << "Lines:      " << barcode.lineCount() << "\n";
 
-			if ((BarcodeFormat::EAN13 | BarcodeFormat::EAN8 | BarcodeFormat::UPCA | BarcodeFormat::UPCE)
-					.testFlag(barcode.format())) {
+			if (barcode.symbology() == BarcodeFormat::EANUPC) {
 				printOptional("Country:    ", GTIN::LookupCountryIdentifier(barcode.text(), barcode.format()));
 				printOptional("Add-On:     ", GTIN::EanAddOn(barcode));
 				printOptional("Price:      ", GTIN::Price(GTIN::EanAddOn(barcode)));
 				printOptional("Issue #:    ", GTIN::IssueNr(GTIN::EanAddOn(barcode)));
-			} else if (barcode.format() == BarcodeFormat::ITF && Size(barcode.bytes()) == 14) {
+			} else if (barcode.format() == BarcodeFormat::ITF && barcode.bytes().size() == 14) {
 				printOptional("Country:    ", GTIN::LookupCountryIdentifier(barcode.text(), barcode.format()));
 			}
 
@@ -318,7 +316,7 @@ int main(int argc, char* argv[])
 				std::cout << "Symbol:\n" << WriteBarcodeToUtf8(barcode);
 		}
 
-		if (Size(cli.filePaths) == 1 && !cli.outPath.empty())
+		if (cli.filePaths.size() == 1 && !cli.outPath.empty())
 			stbi_write_png(cli.outPath.c_str(), image.width(), image.height(), 3, image.data(), image.rowStride());
 
 #ifdef NDEBUG

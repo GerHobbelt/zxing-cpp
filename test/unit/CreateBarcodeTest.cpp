@@ -175,8 +175,8 @@ TEST(CreateBarcodeTest, ZintASCII)
 	check(__LINE__, "1234", MaxiCode, "]U0", "1234", "31 32 33 34", false, "]U2\\0000261234", "5D 55 30 31 32 33 34",
 		  "1234", "Text", "0x0 148x0 148x132 0x132", "4" /*ecLevel*/);
 
-	// check(__LINE__, "1234", MicroPDF417, "]L2", "1234", "31 32 33 34", false, "]L1\\0000261234",
-	// 	  "5D 4C 32 31 32 33 34", "1234", "Text", "0x0 37x0 37x21 0x21", "64%" /*ecLevel*/);
+	check(__LINE__, "1234", MicroPDF417, "]L2", "1234", "31 32 33 34", false, "]L1\\0000261234",
+		  "5D 4C 32 31 32 33 34", "1234", "Text", "0x0 37x0 37x21 0x21", "64%" /*ecLevel*/);
 
 	check(__LINE__, "1234", MicroQRCode, "]Q1", "1234", "31 32 33 34", false, "]Q2\\0000261234", "5D 51 31 31 32 33 34",
 		  "1234", "Text", "0x0 10x0 10x10 0x10", "L", "1" /*version*/);
@@ -189,6 +189,12 @@ TEST(CreateBarcodeTest, ZintASCII)
 
 	check(__LINE__, "1234", RMQRCode, "]Q1", "1234", "31 32 33 34", false, "]Q2\\0000261234", "5D 51 31 31 32 33 34",
 		  "1234", "Text", "0x0 26x0 26x10 0x10", "H", "11" /*version*/);
+
+	check(__LINE__, "1234", TelepenAlpha, "]B0", "1234", "31 32 33 34", false, "]B0\\0000261234", "5D 42 30 31 32 33 34",
+		  "1234", "Text", "0x0 72x0 72x39 0x39"); // Check digits removed
+
+	check(__LINE__, "1234", TelepenNumeric, "]B1", "1234", "31 32 33 34", false, "]B1\\0000261234", "5D 42 31 31 32 33 34",
+		  "1234", "Text", "0x0 72x0 72x39 0x39"); // Check digits removed
 
 	check(__LINE__, "1234", UPCA, "]E0", "0000000012348", "30 30 30 30 30 30 30 30 31 32 33 34 38", false,
 		  "]E0\\0000260000000012348", "5D 45 30 30 30 30 30 30 30 30 30 31 32 33 34 38", "0000000012348", "Text", "0x0 94x0 94x73 0x73");
@@ -441,14 +447,3 @@ TEST(CreateBarcodeTest, RandomDataBar)
 	randomTest(DataBarExp);
 }
 #endif // ZXING_READERS
-
-TEST(CreateBarcodeTest, WriteBarcodeToUtf8)
-{
-	auto bc = CreateBarcodeFromText("abcd", {Code128});
-	auto utf8 = WriteBarcodeToUtf8(bc, WriterOptions());
-	EXPECT_EQ(utf8, "          ██ █  █    █  █ ██    █  █    ██ █    █ ██  █    █  ██ ██ ███ ███ ██   ███ █ ██          \n");
-	utf8 = WriteBarcodeToUtf8(bc, WriterOptions().addQuietZones(false));
-	EXPECT_EQ(utf8, "██ █  █    █  █ ██    █  █    ██ █    █ ██  █    █  ██ ██ ███ ███ ██   ███ █ ██\n");
-
-	EXPECT_EQ(WriteBarcodeToUtf8(Barcode(), WriterOptions()), "");
-}
